@@ -84,7 +84,7 @@ foundry-agent-packages/
 ├── docs/                       # cross-cutting docs (release model, dev setup)
 ├── openspec/                   # spec-driven workflow (optional)
 ├── scripts/bump_version.py     # per-package version bumper
-├── .github/workflows/          # ci.yml, release.yml
+├── .github/workflows/          # release.yml
 ├── pyproject.toml              # workspace root, shared tooling config
 └── justfile                    # developer commands
 ```

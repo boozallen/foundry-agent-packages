@@ -223,4 +223,4 @@ Copyright (c) 2024 Foundry Team. All rights reserved.
 
 ## Contributing
 
-This package is part of the internal Foundry ecosystem. For issues or feature requests, please contact the Foundry team.
+This package is part of the Foundry ecosystem. For issues or feature requests, please contact the Foundry team.
