@@ -22,6 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from ._auth import BearerTokenMiddleware, require_auth_token
+from ._port import server_port, validated
 from ._validation import MAX_KB_ID_LENGTH, MAX_QUERY_LENGTH, enforce_str_bounds
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ class BedrockKBMCPServer:
         if self.knowledge_base_id:
             self.allowed_knowledge_base_ids.add(self.knowledge_base_id)
 
+        self.port = server_port()
         self.server = FastMCP("Bedrock Knowledge Base MCP Server")  # type: ignore
 
         self._register_routes()
@@ -83,7 +85,7 @@ class BedrockKBMCPServer:
                     "status": "healthy",
                     "server": "Bedrock Knowledge Base MCP Server",
                     "timestamp": datetime.now().isoformat(),
-                    "mcp_port": 8000,
+                    "mcp_port": self.port,
                     "region": self.session.region_name,
                     "default_knowledge_base_id": self.knowledge_base_id or "(not set)",
                 }
@@ -210,14 +212,16 @@ class BedrockKBMCPServer:
         token = require_auth_token()
         return BearerTokenMiddleware(self.server.http_app(), token=token)  # type: ignore
 
-    def run(self, transport: str = "streamable-http") -> None:
-        """Run the MCP server."""
+    def run(self, transport: str = "streamable-http", port: int | None = None) -> None:
+        """Run the MCP server; streamable-http listens on `port`, else `self.port` (FOUNDRY_AWS_UTILITIES_PORT or 8000)."""
         if transport != "streamable-http":
             self.server.run(transport=transport)  # type: ignore
             return
         import uvicorn
 
-        uvicorn.run(self.http_app(), host="0.0.0.0", port=8000)
+        if port is not None:
+            self.port = validated(port)
+        uvicorn.run(self.http_app(), host="0.0.0.0", port=self.port)
 
 
 def create_bedrock_kb_mcp_server(
@@ -263,7 +267,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    logger.info("Starting Bedrock Knowledge Base MCP Server on port 8000...")
+    logger.info("Starting Bedrock Knowledge Base MCP Server on port %d...", server_port())
     logger.info("Region: %s", os.getenv("AWS_DEFAULT_REGION", "us-east-1"))
     kb_id = os.getenv("BEDROCK_KNOWLEDGE_BASE_ID") or "(set BEDROCK_KNOWLEDGE_BASE_ID for default)"
     logger.info("Default knowledge base ID: %s", kb_id)

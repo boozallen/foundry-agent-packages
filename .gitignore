@@ -54,4 +54,3 @@ mlflow.db
 # foundry-stigkit generated output (assessment JSON and decision log are tracked)
 **/security/*.html
 **/security/*.bak
-/.foundry-qakit

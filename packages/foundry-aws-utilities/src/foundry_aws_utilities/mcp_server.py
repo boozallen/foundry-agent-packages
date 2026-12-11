@@ -26,6 +26,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from ._auth import BearerTokenMiddleware, require_auth_token
+from ._port import server_port, validated
 from ._validation import MAX_CONTENT_LENGTH, MAX_DDB_KEY_LENGTH, MAX_DDB_TABLE_NAME_LENGTH, enforce_str_bounds
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ class DynamoDBMCPServer:
             allowed_tables = [t.strip() for t in env_allowed.split(",") if t.strip()]
         self.allowed_tables: set[str] = set(allowed_tables or []) | {default_table}
 
-        # Initialize FastMCP; host/port/path passed to run() by caller
+        self.port = server_port()
         self.server = FastMCP("DynamoDB MCP Server")  # type: ignore
 
         # Register routes and tools
@@ -97,7 +98,7 @@ class DynamoDBMCPServer:
                     "status": "healthy",
                     "server": "DynamoDB MCP Server",
                     "timestamp": datetime.now().isoformat(),
-                    "mcp_port": 8000,
+                    "mcp_port": self.port,
                     "dynamodb_endpoint": os.getenv("AWS_ENDPOINT_URL") or "AWS DynamoDB",
                 }
             )
@@ -486,14 +487,16 @@ class DynamoDBMCPServer:
         token = require_auth_token()
         return BearerTokenMiddleware(self.server.http_app(), token=token)  # type: ignore
 
-    def run(self, transport: str = "streamable-http") -> None:
-        """Run the MCP server."""
+    def run(self, transport: str = "streamable-http", port: int | None = None) -> None:
+        """Run the MCP server; streamable-http listens on `port`, else `self.port` (FOUNDRY_AWS_UTILITIES_PORT or 8000)."""
         if transport != "streamable-http":
             self.server.run(transport=transport)  # type: ignore
             return
         import uvicorn
 
-        uvicorn.run(self.http_app(), host="0.0.0.0", port=8000)
+        if port is not None:
+            self.port = validated(port)
+        uvicorn.run(self.http_app(), host="0.0.0.0", port=self.port)
 
 
 def create_dynamodb_mcp_server(
@@ -542,7 +545,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    logger.info("Starting DynamoDB MCP Server on port 8000...")
+    logger.info("Starting DynamoDB MCP Server on port %d...", server_port())
     logger.info("DynamoDB endpoint: %s", os.getenv("AWS_ENDPOINT_URL") or "AWS DynamoDB")
     logger.info("Health endpoint available at /health")
     logger.info("MCP endpoint available at /mcp")

@@ -11,7 +11,7 @@ A Strands SDK adapter that implements the [`foundry-agent-core`](../../foundry-a
 | [Tools](guides/tools.md) | Registering tools, loading from modules and files, security model |
 | [Sessions](guides/sessions.md) | File and S3 session persistence, MCP servers, A2A agents |
 | [Extending](guides/extending.md) | Swapping providers, custom factories, DI container patterns |
-| [Observability](guides/observability.md) | Logging, health checks, execution strategies, retry policies |
+| [Observability](guides/observability.md) | Logging, health checks, retries, query timeout |
 
 ## Diagrams
 

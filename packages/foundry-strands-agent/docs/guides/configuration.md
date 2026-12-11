@@ -79,7 +79,7 @@ See [Sessions](sessions.md) for session setup details.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `mcp_servers` | `list[dict]` | `[]` | MCP server configs (streamable HTTP transport). |
-| `a2a_servers` | `list[dict]` | `[]` | A2A agent configs for agent-to-agent tool calls. |
+| `a2a_servers` | `list[dict]` | `[]` | A2A agent configs for agent-to-agent tool calls. An entry's optional `headers` (with `${VAR}` references resolved) are sent only to requests whose scheme, host, and port match that entry's `url`. Entries that share a scheme, host, and port must configure equivalent headers (names compared case-insensitively, values exactly; no headers counts as none), otherwise creating the agent fails with an error naming the entry positions, because a header would reach the other peer. The peer's agent card must advertise the same scheme, host, and port as the configured `url` (for a base agent, `STRANDS_AGENT_PUBLIC_URL`): `message/send` goes to the URL on the card, so a card on another origin gets no header and the peer keeps answering 401. `${VAR}` references are resolved once, when the agent builder is created (as for `mcp_servers`), so a rotated value needs a new builder or a restart. |
 
 ### Observability
 

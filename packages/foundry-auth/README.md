@@ -52,7 +52,13 @@ export CORS_ALLOWED_ORIGINS="http://localhost:3000,http://localhost:5173"
 # Session store configuration
 export SESSION_STORE_TYPE="sqlite"
 export SESSION_STORE_PATH="./data/sessions.db"  # for SQLite
+export FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY="$(uv run python -c 'import secrets; print(secrets.token_hex(32))')"
+
+# Local development only: allow the http:// callback URL above
+export FOUNDRY_AUTH_ALLOW_HTTP="1"
 ```
+
+`FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY` is required: the session store encrypts the OAuth tokens it keeps with it (AES-256-GCM), and the app refuses to start without it. It is 64 hex characters (32 bytes); generate one with `uv run python -c "import secrets; print(secrets.token_hex(32))"`, and keep it secret. `FOUNDRY_AUTH_ALLOW_HTTP=1` lets the issuer and callback URLs be `http://` for local development; without it, both must be `https://`. Never set it in production.
 
 #### Windows (PowerShell)
 
@@ -65,6 +71,8 @@ $env:FRONTEND_URL = "http://localhost:3000"
 $env:CORS_ALLOWED_ORIGINS = "http://localhost:3000,http://localhost:5173"
 $env:SESSION_STORE_TYPE = "sqlite"
 $env:SESSION_STORE_PATH = ".\data\sessions.db"
+$env:FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY = (uv run python -c "import secrets; print(secrets.token_hex(32))")
+$env:FOUNDRY_AUTH_ALLOW_HTTP = "1"
 ```
 
 ### 2. Prefix-Based Configuration (Multiple Services)
@@ -181,7 +189,7 @@ Load configuration from environment variables with optional prefix.
 - `ValueError`: If required environment variables are missing
 
 **Environment Variables:**
-- Required: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CALLBACK_URL`, `FRONTEND_URL`
+- Required: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CALLBACK_URL`, `FRONTEND_URL`; both URLs `https://` unless `FOUNDRY_AUTH_ALLOW_HTTP=1`
 - Optional: `OIDC_CLIENT_SECRET` (default: ""), `CORS_ALLOWED_ORIGINS` (default: `http://localhost:5173`), `SESSION_TTL_HOURS` (default: 24), `TOKEN_REFRESH_THRESHOLD_MINUTES` (default: 5), `SECURE_COOKIES` (default: "true")
 
 **Example:**
@@ -488,6 +496,7 @@ For copy-paste-ready templates, see `docs/env.development` and `docs/env.product
 | `OIDC_CLIENT_ID` | OAuth client ID from your OIDC provider | `my-app-client` |
 | `OIDC_CALLBACK_URL` | Callback URL for OAuth flow (must match provider config) | `http://localhost:8000/auth/callback` |
 | `FRONTEND_URL` | Frontend application URL for redirects after auth | `http://localhost:3000` |
+| `FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY` | 64-hex-character key the session store encrypts OAuth tokens with (AES-256-GCM) | output of `python -c "import secrets; print(secrets.token_hex(32))"` |
 
 #### Optional Variables
 
@@ -498,6 +507,7 @@ For copy-paste-ready templates, see `docs/env.development` and `docs/env.product
 | `SESSION_TTL_HOURS` | Session lifetime in hours | `24` |
 | `TOKEN_REFRESH_THRESHOLD_MINUTES` | Minutes before token expiry to trigger refresh | `5` |
 | `SECURE_COOKIES` | Enable secure cookie flag (requires HTTPS) | `true` |
+| `FOUNDRY_AUTH_ALLOW_HTTP` | `1` allows `http://` issuer and callback URLs (local development only; not prefixed) | unset: both must be `https://` |
 | `SESSION_STORE_TYPE` | Session store backend ("sqlite") | `sqlite` |
 | `SESSION_STORE_PATH` | SQLite database file path | `./data/sessions.db` |
 | `WEBSOCKET_SESSION_CHECK_INTERVAL_SECONDS` | WebSocket validation interval | `300` |
@@ -860,5 +870,5 @@ print(f"Looking for: {prefix}OIDC_ISSUER")  # SERVICE_A_OIDC_ISSUER
 This package is part of the foundry-agent-packages monorepo.
 
 ```bash
-uv pip install -e packages/foundry-auth
+uv sync --all-packages --all-groups
 ```

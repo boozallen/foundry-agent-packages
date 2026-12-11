@@ -42,7 +42,7 @@ just check    # full gate: ruff lint + ruff format check + basedpyright + tests
 just test     # pytest looped per package, with a summary table
 ```
 
-Both should be clean against `develop`. A successful run looks like:
+Both should be clean on the default branch. A successful run looks like:
 
 - `just check` — no findings; basedpyright reports `0 errors, 0 warnings, 0 informations`,
   followed by a per-package summary table with every package `PASS` and
