@@ -37,7 +37,13 @@ from strands.tools.mcp import MCPClient
 from strands.types.tools import AgentTool
 from strands_tools.a2a_client import A2AClientToolProvider
 
-from foundry_agent_core import AgentCreationError, DependencyContainer, ExternalServiceError, mask_session_id
+from foundry_agent_core import (
+    AgentCreationError,
+    DependencyContainer,
+    ExternalServiceError,
+    InvalidConfigurationError,
+    mask_session_id,
+)
 from foundry_agent_core.encryption import load_encryption_key
 from foundry_strands_agent.config.models import _MAX_SESSION_ID_LEN, AgentConfig, StrandsSessionManagerType
 from foundry_strands_agent.encrypted_session import EncryptedFileSessionManager
@@ -172,11 +178,13 @@ _BUILD_SESSION_ID_PATTERN = re.compile(rf"[A-Za-z0-9._-]{{0,{_BUILD_SESSION_ID_M
 _A2A_AGENT_CARD_CONTEXT_ID = "__agent_card__"
 
 
-def _interpolate_env_vars(headers: dict[str, str] | None) -> dict[str, str] | None:
-    """Substitute ${VAR} references in MCP header values with the matching environment variable.
+def _interpolate_env_vars(headers: dict[str, str] | None, source: str | None = None) -> dict[str, str] | None:
+    """Substitute ${VAR} references in MCP and A2A header values with the matching environment variable.
 
     Raises ExternalServiceError on an unresolved reference so a missing variable fails loudly
-    instead of sending the literal "${VAR}" string to the MCP server.
+    instead of sending the literal "${VAR}" string to the MCP server or A2A peer. ``source`` names
+    the configuration that holds the headers (for example ``a2a_servers[1]``) so the error says
+    which one is at fault; it never contains a header value.
     """
     if headers is None:
         return None
@@ -185,13 +193,89 @@ def _interpolate_env_vars(headers: dict[str, str] | None) -> dict[str, str] | No
         var_name = match.group(1)
         value = os.environ.get(var_name)
         if value is None:
+            where = f"Header of {source}" if source else "Header"
             raise ExternalServiceError(
-                f"MCP header references undefined environment variable '{var_name}'",
+                f"{where} references undefined environment variable '{var_name}'",
                 context={"env_var": var_name},
             )
         return value
 
     return {key: _ENV_VAR_REFERENCE_PATTERN.sub(_replace, value) for key, value in headers.items()}
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: httpx.URL) -> tuple[str, str, int]:
+    """Return the (scheme, host, port) a request is sent to, with the scheme's default port filled in.
+
+    A trailing dot on the host (``peer.example.``, a fully qualified name) names the same host as
+    ``peer.example``, so it is dropped: an entry and an agent card that spell the host differently
+    still match.
+    """
+    return url.scheme, url.host.rstrip("."), url.port or _DEFAULT_PORTS.get(url.scheme, 0)
+
+
+def _resolve_a2a_peer_headers(server_config: dict[str, Any], index: int) -> dict[str, str]:
+    """Return one ``a2a_servers`` entry's headers with ``${VAR}`` references resolved.
+
+    ``index`` is the entry's position in ``a2a_servers``; it names the entry in an error without
+    echoing the entry, which can hold a credential. An entry without headers returns ``{}``.
+    """
+    return _interpolate_env_vars(server_config.get("headers", None), source=f"a2a_servers[{index}]") or {}
+
+
+def _a2a_httpx_client_args(a2a_servers: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Build the httpx client arguments for A2A peers, including configured headers.
+
+    ``A2AClientToolProvider`` uses one httpx client for every peer, unlike MCP where each server
+    gets its own client, so a client-wide ``headers=`` would send every peer's credential to every
+    other peer. Instead a request hook attaches each ``a2a_servers`` entry's ``headers``
+    (``${VAR}`` references resolved, as for MCP servers) only to requests whose scheme, host, and
+    port match that entry's ``url``. The origin is parsed with httpx, the same parser that sends
+    the request. Agent-card discovery and ``message/send`` both go through this client.
+
+    The match is on the origin, not the path, so two entries on one origin would share a
+    credential. Entries on the same origin must therefore carry equivalent headers (names compared
+    case-insensitively, values exactly, no headers counting as an empty set); otherwise this
+    raises ``InvalidConfigurationError`` before any discovery, naming the entry positions only.
+
+    Temporary: once ``A2AClientToolProvider`` is replaced with one client per peer, the origin
+    rule moves onto each peer's own client and the shared-origin check goes away.
+
+    Raises:
+        ExternalServiceError: If a header references an undefined environment variable.
+        InvalidConfigurationError: If entries on one origin configure different headers.
+    """
+    args: dict[str, Any] = {"verify": create_tls_context()}
+    entries: dict[tuple[str, str, int], list[tuple[int, dict[str, str]]]] = {}
+    for index, server_config in enumerate(a2a_servers):
+        origin = _origin(httpx.URL(server_config["url"]))
+        entries.setdefault(origin, []).append((index, _resolve_a2a_peer_headers(server_config, index)))
+
+    by_origin: dict[tuple[str, str, int], dict[str, str]] = {}
+    for origin, group in entries.items():
+        normalized = {frozenset((name.lower(), value) for name, value in headers.items()) for _, headers in group}
+        if len(normalized) > 1:
+            scheme, host, port = origin
+            raise InvalidConfigurationError(
+                "a2a_servers",
+                f"{scheme}://{host}:{port}",
+                f"entries {[index for index, _ in group]} share this scheme, host and port but configure different "
+                "headers, so one would send its credential to the other; give each peer its own origin or the "
+                "same headers",
+                context={"entry_indices": [index for index, _ in group]},
+            )
+        if group[0][1]:
+            by_origin[origin] = group[0][1]
+    if not by_origin:
+        return args
+
+    async def add_peer_headers(request: httpx.Request) -> None:
+        request.headers.update(by_origin.get(_origin(request.url), {}))
+
+    args["event_hooks"] = {"request": [add_peer_headers]}
+    return args
 
 
 def _destination_host(url: str) -> str:
@@ -739,7 +823,7 @@ class StrandsAgentFactory(AgentFactory):
                     },
                 )
 
-                a2a_httpx_client_args = {"verify": create_tls_context()}
+                a2a_httpx_client_args = _a2a_httpx_client_args(base_config.a2a_servers)
                 a2a_provider = A2AClientToolProvider(
                     known_agent_urls=agent_urls,
                     httpx_client_args=dict(a2a_httpx_client_args),
@@ -1036,7 +1120,7 @@ class StrandsAgentFactory(AgentFactory):
 
                 a2a_provider = A2AClientToolProvider(
                     known_agent_urls=agent_urls,
-                    httpx_client_args={"verify": create_tls_context()},
+                    httpx_client_args=_a2a_httpx_client_args(base_config.a2a_servers),
                 )
                 # A2A tools are DecoratedFunctionTool objects that are directly callable
                 tools.extend(a2a_provider.tools)

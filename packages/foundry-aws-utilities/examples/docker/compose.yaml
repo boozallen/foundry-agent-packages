@@ -46,6 +46,7 @@ services:
       - AWS_ENDPOINT_URL=http://dynamodb-local:4566
       # DynamoDB table configuration
       - DYNAMODB_TABLE_NAME=strands-storage
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
       # uv configuration for local development
       - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-}
     depends_on:
