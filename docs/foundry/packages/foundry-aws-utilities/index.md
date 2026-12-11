@@ -19,6 +19,8 @@ SBOM/scan assets.
 
 ## Quickstart
 
+The streamable-http server refuses to start without `MCP_AUTH_TOKEN`, a shared secret: every request except `GET /health` must send it as `Authorization: Bearer <token>`. Generate one with `uv run python -c "import secrets; print(secrets.token_hex(32))"` and set it before starting the server. The server listens on `0.0.0.0`, port 8000 unless `FOUNDRY_AWS_UTILITIES_PORT` names another (or `run(port=...)` does).
+
 ```python
 from foundry_aws_utilities import create_dynamodb_mcp_server
 

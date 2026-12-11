@@ -13,6 +13,25 @@ Per-package versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-10
+
+### Changed
+
+- foundry-auth: 0.3.0 to 0.3.1
+
+## [3.0.0] - 2026-12-09
+
+### Changed
+
+- foundry-aws-utilities: 2.2.0 to 3.0.0
+- foundry-strands-agent: 3.2.4 to 3.2.6
+
+## [2.2.0] - 2026-12-07
+
+### Changed
+
+- foundry-strands-agent: 3.2.4 to 3.2.5
+
 ## [2.1.4] - 2026-11-17
 
 ### Changed

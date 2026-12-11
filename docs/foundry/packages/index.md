@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # Packages
 
-Six independently versioned packages live under [`packages/`](../../../packages/). Each ships
+Seven independently versioned packages live under [`packages/`](../../../packages/). Each ships
 its own wheel and CHANGELOG; consumers pick the subset they need.
 
 The open-source copy of this repository can lag behind this page. Any package
@@ -71,7 +71,6 @@ foundry-agent-core ←── foundry-agent-fastapi
        │          └──────── foundry-auth
        ├──────────────── foundry-strands-agent
        │                        ↑
-       │                        │
 foundry-agent-config ───────────┘
 
 foundry-aws-utilities (standalone - no dependents here)

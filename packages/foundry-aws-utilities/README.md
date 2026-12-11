@@ -54,6 +54,8 @@ uv pip install -e packages/foundry-aws-utilities
 
 ### Running the MCP Server
 
+The streamable-http server refuses to start without `MCP_AUTH_TOKEN`, a shared secret: every request except `GET /health` must send it as `Authorization: Bearer <token>`. Generate one with `uv run python -c "import secrets; print(secrets.token_hex(32))"` and set it before starting the server. The server listens on `0.0.0.0`, port 8000 unless `FOUNDRY_AWS_UTILITIES_PORT` names another (or `run(port=...)` does).
+
 ```python
 from foundry_aws_utilities import create_dynamodb_mcp_server
 
@@ -101,10 +103,11 @@ The server can be configured via environment variables or constructor parameters
 
 ### Environment Variables
 
-- `AWS_ACCESS_KEY_ID`: AWS access key (defaults to 'test' for LocalStack)
-- `AWS_SECRET_ACCESS_KEY`: AWS secret key (defaults to 'test' for LocalStack)
+- `MCP_AUTH_TOKEN`: required; the bearer token every request except `GET /health` must send
+- `FOUNDRY_AWS_UTILITIES_PORT`: the port all three servers listen on (defaults to `8000`; 1-65535)
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: used when both are set (LocalStack takes `test`/`test`); otherwise boto3's default credential chain (your AWS profile, an instance role)
 - `AWS_DEFAULT_REGION`: AWS region (defaults to 'us-east-1')
-- `AWS_ENDPOINT_URL`: AWS endpoint URL (defaults to `http://localhost:4566` for LocalStack)
+- `AWS_ENDPOINT_URL`: AWS endpoint URL; unset, the server uses real AWS DynamoDB. Set `http://localhost:4566` for LocalStack, for local testing only: that endpoint is plain HTTP, so nothing sent to it is encrypted
 - `DYNAMODB_TABLE_NAME`: Default table name (defaults to 'strands-storage')
 
 ### Input Length Limits
@@ -220,4 +223,4 @@ Copyright (c) 2024 Foundry Team. All rights reserved.
 
 ## Contributing
 
-This package is part of the Foundry ecosystem. For issues or feature requests, please contact the Foundry team.
+This package is part of the internal Foundry ecosystem. For issues or feature requests, please contact the Foundry team.

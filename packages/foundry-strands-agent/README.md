@@ -128,7 +128,7 @@ check is skipped entirely on non-POSIX platforms (STIG V-222551).
 | [Tools](docs/guides/tools.md) | Registering tools from modules, files, and MCP servers |
 | [Sessions](docs/guides/sessions.md) | File / S3 session persistence, MCP, A2A |
 | [Extending](docs/guides/extending.md) | Swapping providers, custom factories, DI patterns |
-| [Observability](docs/guides/observability.md) | Logging, retries, execution strategies |
+| [Observability](docs/guides/observability.md) | Logging, health checks, retries, query timeout |
 | [Diagrams](docs/diagrams/) | System context, component map, agent loop, factory wiring |
 | [Changelog](CHANGELOG.md) | Release history |
 | [Contributing](CONTRIBUTING.md) | Dev setup, testing, PR conventions |

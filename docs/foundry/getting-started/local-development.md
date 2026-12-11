@@ -123,7 +123,7 @@ so changes are immediately available without re-publishing.
 │       ├── foundry-agent-fastapi/
 │       ├── foundry-strands-agent/
 │       ├── foundry-aws-utilities/
-│       ├── foundry-auth/
+│       └── foundry-auth/
 └── my-agent/  # your consuming application
 ```
 
