@@ -24,7 +24,7 @@ Per-package versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - foundry-aws-utilities: 2.2.0 to 3.0.0
-- foundry-strands-agent: 3.2.4 to 3.2.6
+- foundry-strands-agent: 3.2.5 to 3.2.6
 
 ## [2.2.0] - 2026-12-07
 
