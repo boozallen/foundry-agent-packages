@@ -124,6 +124,7 @@ so changes are immediately available without re-publishing.
 │       ├── foundry-strands-agent/
 │       ├── foundry-aws-utilities/
 │       ├── foundry-auth/
+│       └── foundry-langgraph-agent/
 └── my-agent/  # your consuming application
 ```
 

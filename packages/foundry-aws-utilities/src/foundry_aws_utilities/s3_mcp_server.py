@@ -24,6 +24,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from ._auth import BearerTokenMiddleware, require_auth_token
+from ._port import server_port, validated
 from ._validation import (
     MAX_CONTENT_LENGTH,
     MAX_PREFIX_LENGTH,
@@ -76,6 +77,7 @@ class S3MCPServer:
             allowed_buckets = [b.strip() for b in env_allowed.split(",") if b.strip()]
         self.allowed_buckets: set[str] = set(allowed_buckets or []) | {default_bucket}
 
+        self.port = server_port()
         self.server = FastMCP("S3 MCP Server")  # type: ignore
 
         self._register_routes()
@@ -91,7 +93,7 @@ class S3MCPServer:
                     "status": "healthy",
                     "server": "S3 MCP Server",
                     "timestamp": datetime.now().isoformat(),
-                    "mcp_port": 8000,
+                    "mcp_port": self.port,
                     "s3_endpoint": os.getenv("AWS_ENDPOINT_URL") or "AWS S3",
                 }
             )
@@ -327,14 +329,16 @@ class S3MCPServer:
         token = require_auth_token()
         return BearerTokenMiddleware(self.server.http_app(), token=token)  # type: ignore
 
-    def run(self, transport: str = "streamable-http") -> None:
-        """Run the MCP server."""
+    def run(self, transport: str = "streamable-http", port: int | None = None) -> None:
+        """Run the MCP server; streamable-http listens on `port`, else `self.port` (FOUNDRY_AWS_UTILITIES_PORT or 8000)."""
         if transport != "streamable-http":
             self.server.run(transport=transport)  # type: ignore
             return
         import uvicorn
 
-        uvicorn.run(self.http_app(), host="0.0.0.0", port=8000)
+        if port is not None:
+            self.port = validated(port)
+        uvicorn.run(self.http_app(), host="0.0.0.0", port=self.port)
 
 
 def create_s3_mcp_server(
@@ -383,7 +387,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    logger.info("Starting S3 MCP Server on port 8000...")
+    logger.info("Starting S3 MCP Server on port %d...", server_port())
     logger.info("S3 endpoint: %s", os.getenv("AWS_ENDPOINT_URL") or "AWS S3")
     logger.info("Health endpoint available at /health")
     logger.info("MCP endpoint available at /mcp")

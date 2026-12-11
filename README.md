@@ -19,7 +19,10 @@ what lives here.
 | [`foundry-strands-agent`](packages/foundry-strands-agent) | AWS Strands SDK adapter - backend, factory, orchestrator, tool loader | `foundry-agent-core`, `foundry-agent-config` |
 | [`foundry-aws-utilities`](packages/foundry-aws-utilities) | DynamoDB, S3, and Bedrock Knowledge Base MCP servers | _(none)_ |
 | [`foundry-auth`](packages/foundry-auth) | OIDC authentication - authorization-code + PKCE flow, session storage, FastAPI router factory | `foundry-agent-core` |
+| [`foundry-langgraph-agent`](packages/foundry-langgraph-agent) | LangGraph workflows on any platform - config-driven models, state and tracing, offline testing, HTTP run API, A2A, resumable batch | `foundry-agent-core`, `foundry-agent-config` |
 
+Building an agent? [Choosing an agent package](docs/foundry/packages/index.md#choosing-an-agent-package)
+compares `foundry-strands-agent` and `foundry-langgraph-agent`.
 
 ```
 foundry-agent-core ◄── foundry-agent-fastapi
@@ -27,7 +30,8 @@ foundry-agent-core ◄── foundry-agent-fastapi
        │          └──────── foundry-auth
        ├──────────────── foundry-strands-agent
        │                        ▲
-       │                        │
+       ├──────────────── foundry-langgraph-agent
+       │                        ▲
 foundry-agent-config ───────────┘
 
 foundry-aws-utilities (standalone - no dependents here)

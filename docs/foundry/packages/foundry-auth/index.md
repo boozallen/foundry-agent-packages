@@ -26,7 +26,7 @@ from foundry_auth import AuthConfig, SessionData, create_auth_router, create_req
 
 app = FastAPI()
 config = AuthConfig.from_env()
-session_store = get_session_store(config)
+session_store = get_session_store()
 
 app.include_router(create_auth_router(config=config, session_store=session_store))
 require_session = create_require_session(config=config, session_store=session_store)
@@ -37,7 +37,7 @@ async def profile(session: SessionData = Depends(require_session)):
 ```
 
 See [AUTH_SETUP.md](../../../../packages/foundry-auth/AUTH_SETUP.md)
-for a full walkthrough including Keycloak setup, and the
+for a full walkthrough including Keycloak setup (it sets `FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY`, which the session store needs, and `FOUNDRY_AUTH_ALLOW_HTTP=1` for a local `http://` issuer), and the
 [Integration Guide](../../../../packages/foundry-auth/docs/INTEGRATION_GUIDE.md)
 for adding auth to an existing FastAPI service in three lines of code.
 
@@ -53,8 +53,8 @@ for adding auth to an existing FastAPI service in three lines of code.
 ## Security
 
 - **Tokens encrypted at rest**: OAuth access/refresh tokens and the
-  captured OIDC `id_token` are encrypted in SQLite using Fernet
-  (AES-128-CBC + HMAC-SHA256); `SESSION_ENCRYPTION_KEY` is required at
+  captured OIDC `id_token` are encrypted in SQLite using AES-256-GCM;
+  `FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY` (64 hex characters) is required at
   startup.
 - **Session ID rotation and masking**: session IDs are rotated on
   refresh and redacted in log output.
