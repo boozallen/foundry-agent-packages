@@ -81,37 +81,17 @@ async with service.service_lifecycle():
 }
 ```
 
-## Execution Strategies
+## Retries
 
-Pass an `ExecutionStrategy` to `process_query` to control how the lifecycle
-manager handles errors and timeouts:
+`process_query` accepts an `ExecutionStrategy` argument. It does not change
+how a request runs. Every strategy runs the request once and raises on any
+error. This includes `RESILIENT` and `HIGH_AVAILABILITY`. The package does not
+retry requests and has no circuit breaker.
 
-```python
-from foundry_strands_agent import ExecutionStrategy
+`RetryPolicy` and `RetryContext` are exported, but no live code path uses them.
 
-response = await service.process_query(request, ExecutionStrategy.RESILIENT)
-```
-
-| Strategy | Behaviour |
-|----------|-----------|
-| `STANDARD` | Single attempt; raises on any error. |
-| `RESILIENT` | Retries transient errors with the configured retry policy. |
-| `HIGH_AVAILABILITY` | Retries with circuit-breaker protection; fails fast when the breaker is open. |
-
-## Retry Policies
-
-`RetryPolicy` controls backoff behaviour under `RESILIENT` and
-`HIGH_AVAILABILITY` strategies:
-
-| Policy | Behaviour |
-|--------|-----------|
-| `NONE` | No retries. |
-| `LINEAR` | Fixed delay between retries. |
-| `EXPONENTIAL` | Delay doubles each attempt. |
-| `CIRCUIT_BREAKER` | Stops retrying after `consecutive_failures` threshold; auto-resets after a timeout. |
-
-`RetryContext` tracks attempt count, consecutive failures, and circuit-breaker
-state across a single query execution.
+Retries for model calls come from the Strands SDK. Set them with the SDK retry
+strategy on the agent.
 
 ## Query Timeout
 

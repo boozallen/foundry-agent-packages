@@ -9,10 +9,16 @@ This directory provides Docker configuration for running the DynamoDB MCP Server
 
 ## Quick Start
 
-1. **Set up environment (optional customization):**
+1. **Set up environment:** copy the template, then add `MCP_AUTH_TOKEN`, the bearer token every
+   MCP request must send (only `GET /health` is open). The server refuses to start without it.
    ```bash
    cp env.template .env
-   # Customize .env if needed
+   echo "MCP_AUTH_TOKEN=$(openssl rand -hex 32)" >> .env
+   ```
+   PowerShell:
+   ```powershell
+   Copy-Item env.template .env
+   Add-Content .env "MCP_AUTH_TOKEN=$([guid]::NewGuid().ToString('N'))"
    ```
 
 2. **Start the stack:**
@@ -23,19 +29,36 @@ This directory provides Docker configuration for running the DynamoDB MCP Server
 3. **Check health:**
    ```bash
    # LocalStack DynamoDB
-   curl http://localhost:4566/health
+   curl http://localhost:4566/_localstack/health
 
    # MCP Server
    curl http://localhost:9003/health
+
+   # MCP endpoint without the token: refused with 401
+   curl -i http://localhost:9003/mcp
    ```
 
-4. **Test MCP operations:**
+4. **Test MCP operations:** an MCP client sends the bearer token, accepts both JSON and
+   server-sent events, and opens a session first: `initialize` returns the session's ID in the
+   `mcp-session-id` header, and every later request sends it back. From this folder:
    ```bash
-   # List tables
-   curl -X POST http://localhost:9003/mcp \
-     -H "Content-Type: application/json" \
-     -d '{"method": "tools/call", "params": {"name": "list_tables"}}'
+   TOKEN=$(grep '^MCP_AUTH_TOKEN=' .env | cut -d= -f2)
+   MCP=(-H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+   SID=$(curl -s -D - -o /dev/null -X POST http://localhost:9003/mcp "${MCP[@]}" -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "curl", "version": "1.0"}}}' | grep -i '^mcp-session-id:' | cut -d' ' -f2 | tr -d '\r')
+   curl -s -X POST http://localhost:9003/mcp "${MCP[@]}" -H "mcp-session-id: $SID" -d '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
+   curl -s -X POST http://localhost:9003/mcp "${MCP[@]}" -H "mcp-session-id: $SID" -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_tables", "arguments": {}}}'
    ```
+   PowerShell:
+   ```powershell
+   $token = ((Get-Content .env | Where-Object { $_ -like 'MCP_AUTH_TOKEN=*' }) -split '=', 2)[1]
+   $mcp = @{ Uri = 'http://localhost:9003/mcp'; Method = 'Post'; ContentType = 'application/json'; UseBasicParsing = $true; Headers = @{ Authorization = "Bearer $token"; Accept = 'application/json, text/event-stream' } }
+   $init = Invoke-WebRequest @mcp -Body '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "curl", "version": "1.0"}}}'
+   $mcp.Headers['mcp-session-id'] = $init.Headers['mcp-session-id']
+   Invoke-WebRequest @mcp -Body '{"jsonrpc": "2.0", "method": "notifications/initialized"}' | Out-Null
+   (Invoke-WebRequest @mcp -Body '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_tables", "arguments": {}}}').Content
+   ```
+   The answer is a server-sent event whose `data:` line lists the tables, `strands-storage` among them
+   (the server creates its default table at start-up).
 
 ## Services
 
@@ -78,7 +101,7 @@ cp env.template .env
 [Adopting these packages](../../../../docs/foundry/releases/adopting.md):
 download the wheel from a `foundry-agent-packages` GitHub Release, host it in your
 own index (Artifactory, CodeArtifact, `devpi`, etc.), and replace the placeholder
-`https://<your-index>/simple` URL with your actual index, adding whatever
+`https://your-index.example.com/simple` URL with your actual index, adding whatever
 authentication it requires.
 
 ## Available MCP Tools
@@ -88,45 +111,32 @@ The DynamoDB MCP Server provides these tools:
 ### Table Management
 - `create_table` - Create DynamoDB table
 - `list_tables` - List all tables
-- `describe_table` - Get table schema
 
 ### Data Operations
-- `store_content` - Store data in table
-- `retrieve_content` - Get data by key
-- `query_items` - Query items with conditions
-- `scan_table` - Scan entire table
+- `dynamodb_store_content` - Store content in a table
+- `dynamodb_retrieve_content` - Get content by its item ID
+- `list_items` - List a table's items
+- `update_content` - Update an item's content
+- `delete_item` - Delete an item
+
+Every tool works only on tables in the server's allow list: its default table (`strands-storage`)
+and any named in `DYNAMODB_ALLOWED_TABLES`.
 
 ### Example Usage
 
-```bash
-# Create a table
-curl -X POST http://localhost:9003/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "method": "tools/call",
-    "params": {
-      "name": "create_table",
-      "arguments": {
-        "table_name": "my-table",
-        "key_schema": "simple"
-      }
-    }
-  }'
+In the same shell as Quick Start step 4 (it uses `MCP` and `SID`), store content in the default
+table and read it back:
 
-# Store content
-curl -X POST http://localhost:9003/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "method": "tools/call",
-    "params": {
-      "name": "store_content",
-      "arguments": {
-        "content": "Hello, DynamoDB!",
-        "table_name": "my-table",
-        "content_type": "text"
-      }
-    }
-  }'
+```bash
+curl -s -X POST http://localhost:9003/mcp "${MCP[@]}" -H "mcp-session-id: $SID" -d '{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "dynamodb_store_content", "arguments": {"content": "Hello, DynamoDB!", "item_id": "hello-1"}}}'
+curl -s -X POST http://localhost:9003/mcp "${MCP[@]}" -H "mcp-session-id: $SID" -d '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "dynamodb_retrieve_content", "arguments": {"item_id": "hello-1"}}}'
+```
+
+PowerShell (it uses `$mcp`):
+
+```powershell
+(Invoke-WebRequest @mcp -Body '{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "dynamodb_store_content", "arguments": {"content": "Hello, DynamoDB!", "item_id": "hello-1"}}}').Content
+(Invoke-WebRequest @mcp -Body '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "dynamodb_retrieve_content", "arguments": {"item_id": "hello-1"}}}').Content
 ```
 
 ## Development Commands
@@ -145,8 +155,8 @@ docker compose up -d --build foundry-aws-utilities-mcp-server
 # Stop services
 docker compose down
 
-# Clean up (removes data and volumes)
-docker compose down -v
+# Clean up (removes data, volumes and the image it built)
+docker compose down -v --rmi local
 
 # Build without starting
 docker compose build
@@ -154,31 +164,34 @@ docker compose build
 
 ## Building Against a Local Wheel
 
-To test uncommitted changes to `foundry-aws-utilities` rather than the pinned git tag:
+To test your checkout's own `foundry-aws-utilities` rather than a published release:
 
 1. **Build the wheel** from the repository root:
    ```bash
    just build foundry-aws-utilities
    ```
 
-2. **Point the example at it** by replacing the `[tool.uv.sources]` entry in
-   `pyproject.toml` with a path source:
-   ```toml
-   [tool.uv.sources]
-   foundry-aws-utilities = { path = "../../dist/foundry_aws_utilities-2.1.0-py3-none-any.whl" }
+2. **Copy the wheel into this folder**, the Docker build context (the build sees nothing outside it).
+   From this folder:
+   ```bash
+   cp ../../../../dist/foundry_aws_utilities-*.whl .
+   ```
+   PowerShell:
+   ```powershell
+   Copy-Item ..\..\..\..\dist\foundry_aws_utilities-*.whl .
    ```
 
-3. **Rebuild**:
+3. **Point the example at it** by replacing the `[tool.uv.sources]` entry in
+   `pyproject.toml` with a path source naming the wheel you copied:
+   ```toml
+   [tool.uv.sources]
+   foundry-aws-utilities = { path = "foundry_aws_utilities-3.0.0-py3-none-any.whl" }
+   ```
+
+4. **Rebuild**:
    ```bash
    docker compose up -d --build foundry-aws-utilities-mcp-server
    ```
-
-Alternatively, set `UV_EXTRA_INDEX_URL` to a local PyPI server hosting the wheel:
-
-```bash
-UV_EXTRA_INDEX_URL=http://localhost:8080/simple
-docker compose up -d --build foundry-aws-utilities-mcp-server
-```
 
 ## Troubleshooting
 
@@ -190,7 +203,7 @@ docker compose up -d --build foundry-aws-utilities-mcp-server
 - **Check**:
   ```bash
   # Confirm the index is reachable and serves the package
-  curl -f https://<your-index>/simple/foundry-aws-utilities/
+  curl -f https://your-index.example.com/simple/foundry-aws-utilities/
 
   # Rebuild without the layer cache
   docker compose build --no-cache foundry-aws-utilities-mcp-server
@@ -206,7 +219,7 @@ docker compose up -d --build foundry-aws-utilities-mcp-server
   ```
 
 ### Can't Connect to DynamoDB
-- Ensure LocalStack is running: `curl http://localhost:4566/health`
+- Ensure LocalStack is running: `curl http://localhost:4566/_localstack/health`
 - Check network connectivity between containers
 - Verify `AWS_ENDPOINT_URL` points to `dynamodb-local:4566`
 

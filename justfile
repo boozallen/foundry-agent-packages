@@ -15,7 +15,7 @@ sync:
 
 # Set up the local development environment (workspace + pre-commit hooks)
 setup: sync
-    uv run --all-packages --all-groups pre-commit install
+    -uv run --all-packages --all-groups pre-commit install
     @echo "Development environment ready"
 
 # Add a runtime dependency to the workspace

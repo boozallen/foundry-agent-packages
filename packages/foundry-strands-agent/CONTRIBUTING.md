@@ -40,20 +40,6 @@ just format-fix
 just build foundry-strands-agent
 ```
 
-## Docs
-
-Serve the MkDocs site locally:
-
-```bash
-just docs-serve
-```
-
-Build a static site:
-
-```bash
-just docs-build
-```
-
 ## PR Conventions
 
 - Branch from `develop`; PRs target `develop`

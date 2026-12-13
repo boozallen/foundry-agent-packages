@@ -13,6 +13,7 @@ reconnects, because agents send MCP calls with no read timeout.
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -103,3 +104,13 @@ def test_cached_agents_recover_after_fast_restart(server: _EchoServer) -> None:
     assert result["status"] == "success"
     assert result["content"][0]["text"] == "after"
     assert _echo(first, "again")["status"] == "success"
+
+    # Closing after a reconnect must return (strands-agents 1.66 and later hung here).
+    closed = threading.Event()
+
+    def close() -> None:
+        client.stop(None, None, None)
+        closed.set()
+
+    threading.Thread(target=close, daemon=True).start()
+    assert closed.wait(timeout=30), "closing the client after a reconnect did not return"

@@ -110,4 +110,4 @@ async with service.service_lifecycle():
 - [Configuration](configuration.md) — tune the model, session storage, and env vars
 - [Tools](tools.md) — give the agent tools to call
 - [Sessions](sessions.md) — persist conversation history with file or S3 backends
-- [Observability](observability.md) — logging, health checks, retry policies
+- [Observability](observability.md) — logging, health checks, retries, query timeout

@@ -27,10 +27,10 @@ ENV UV_COMPILE_BYTECODE=true \
 
 WORKDIR /app
 
-# Install dependencies. foundry-aws-utilities resolves from the hosted package
-# index pinned in pyproject.toml's [tool.uv.sources].
+# Install dependencies. foundry-aws-utilities resolves from pyproject.toml's
+# [tool.uv.sources]: the hosted package index, or a wheel copied into this folder.
+COPY pyproject.toml *.whl ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --no-dev --no-editable --no-install-project --no-install-workspace
 
 ###

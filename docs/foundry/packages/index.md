@@ -71,7 +71,6 @@ foundry-agent-core ←── foundry-agent-fastapi
        │          └──────── foundry-auth
        ├──────────────── foundry-strands-agent
        │                        ↑
-       │                        │
 foundry-agent-config ───────────┘
 
 foundry-aws-utilities (standalone - no dependents here)

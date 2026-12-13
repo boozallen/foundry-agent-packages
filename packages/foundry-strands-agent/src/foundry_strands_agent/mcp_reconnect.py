@@ -120,12 +120,12 @@ class ReconnectingMCPClient(MCPClient):
 
     A reconnect briefly clears ``_tool_provider_started`` and ``_consumers`` (``stop()``
     does that) before restoring them, so ``load_tools()`` - called directly by the SDK for
-    a new agent, with no reconnect awareness of its own - waits on ``_reconnect_lock`` too.
+    a new agent, with no reconnect awareness of its own - waits on ``_foundry_reconnect_lock`` too.
     Otherwise it could run inside that window and see the restored flag before the
     connection is actually ready.
 
     ``add_consumer()`` and ``remove_consumer()`` must never block - the SDK calls them
-    synchronously from ``Agent.__del__``, so waiting on ``_reconnect_lock`` there could
+    synchronously from ``Agent.__del__``, so waiting on ``_foundry_reconnect_lock`` there could
     freeze the event loop for the length of a reconnect. Each instead tries the lock
     without blocking: if it is free, the change applies immediately; if a reconnect is
     running, the change is queued in ``_pending_consumer_ops`` and ``_reconnect()`` applies
@@ -145,10 +145,10 @@ class ReconnectingMCPClient(MCPClient):
         super().__init__(transport_callable, **kwargs)
         self._reconnect_server_name = server_name
         self._reconnect_destination_host = destination_host
-        self._reconnect_lock = threading.Lock()
+        self._foundry_reconnect_lock = threading.Lock()
         # add_consumer()/remove_consumer() must never block (the SDK calls them from Agent
         # finalizers), so one queues here instead of waiting out an in-flight reconnect.
-        # Guarded by its own lock, separate from _reconnect_lock, since it is only ever
+        # Guarded by its own lock, separate from _foundry_reconnect_lock, since it is only ever
         # held briefly to append or drain - never while waiting on anything else.
         self._pending_lock = threading.Lock()
         self._pending_consumer_ops: list[tuple[str, Any, dict[str, Any]]] = []
@@ -175,13 +175,13 @@ class ReconnectingMCPClient(MCPClient):
     def _needs_reconnect(self) -> bool:
         # A call that arrives during a reconnect waits for it, rather than being sent
         # on a connection that is not ready yet.
-        return self._reconnect_lock.locked() or self._connection_broken()
+        return self._foundry_reconnect_lock.locked() or self._connection_broken()
 
     def _reconnect(self) -> None:
         """Reopen the connection. Blocking: run it off the event loop."""
         attempts_before_wait = self._reconnect_attempts_finished
         try:
-            with self._reconnect_lock:
+            with self._foundry_reconnect_lock:
                 # Another caller may have reconnected while this one waited for the lock.
                 if not self._connection_broken():
                     return
@@ -242,7 +242,7 @@ class ReconnectingMCPClient(MCPClient):
             self._flush_pending_consumer_ops()
 
     def _apply_pending_consumer_ops(self) -> None:
-        """Apply queued consumer changes in order. Caller must hold _reconnect_lock."""
+        """Apply queued consumer changes in order. Caller must hold _foundry_reconnect_lock."""
         while True:
             with self._pending_lock:
                 ops, self._pending_consumer_ops = self._pending_consumer_ops, []
@@ -261,17 +261,17 @@ class ReconnectingMCPClient(MCPClient):
                     )
 
     def _flush_pending_consumer_ops(self) -> None:
-        """Apply queued consumer changes if _reconnect_lock is free. Never blocks.
+        """Apply queued consumer changes if _foundry_reconnect_lock is free. Never blocks.
 
-        Every holder of _reconnect_lock calls this after releasing it, and every caller
+        Every holder of _foundry_reconnect_lock calls this after releasing it, and every caller
         that queues a change calls it after queuing. So whichever thread is last to touch
         the lock drains the queue, and a queued change is never left behind.
         """
-        while self._has_pending_consumer_ops() and self._reconnect_lock.acquire(blocking=False):
+        while self._has_pending_consumer_ops() and self._foundry_reconnect_lock.acquire(blocking=False):
             try:
                 self._apply_pending_consumer_ops()
             finally:
-                self._reconnect_lock.release()
+                self._foundry_reconnect_lock.release()
 
     def _has_pending_consumer_ops(self) -> bool:
         with self._pending_lock:
@@ -290,13 +290,13 @@ class ReconnectingMCPClient(MCPClient):
     def _change_consumer(self, op: str, consumer_id: Any, kwargs: dict[str, Any]) -> None:
         # Never blocks: the SDK calls add_consumer()/remove_consumer() from Agent
         # finalizers, which must not wait out an in-flight reconnect.
-        if self._reconnect_lock.acquire(blocking=False):
+        if self._foundry_reconnect_lock.acquire(blocking=False):
             try:
                 # Apply earlier queued changes first, so changes for one consumer stay in order.
                 self._apply_pending_consumer_ops()
                 self._apply_consumer_op(op, consumer_id, kwargs)
             finally:
-                self._reconnect_lock.release()
+                self._foundry_reconnect_lock.release()
         else:
             with self._pending_lock:
                 self._pending_consumer_ops.append((op, consumer_id, kwargs))
@@ -306,7 +306,7 @@ class ReconnectingMCPClient(MCPClient):
         # Acquire and release in the same worker-thread call, so cancelling the
         # asyncio.to_thread() await in load_tools() can never land between them and
         # leave the lock held with nothing left to release it.
-        with self._reconnect_lock:
+        with self._foundry_reconnect_lock:
             pass
         self._flush_pending_consumer_ops()
 

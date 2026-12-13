@@ -28,7 +28,7 @@ dev = [
 
 [[tool.uv.index]]
 name = "my-index"
-url = "https://<your-index>/simple"
+url = "https://your-index.example.com/simple"
 explicit = true
 
 [tool.uv.sources]

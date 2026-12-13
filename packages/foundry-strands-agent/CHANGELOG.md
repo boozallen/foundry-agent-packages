@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 3.2.6 - 2026-12-11
+
+### Fixes
+
+- send configured a2a_servers headers to A2A peers
+- stop ReconnectingMCPClient deadlocking on strands-agents 1.66+
+
+### Maintenance
+
+- Security and maintenance updates
+- correct retry claims in strands observability guide
+
 ## 3.2.4 - 2026-11-18
 
 ### Features
@@ -32,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Maintenance
 
-- Security and maintenance updates (9)
+- Security and maintenance updates
 - document tls warning volume change
 - Add per-context agent builder for A2A agent_factory=
 - Packaging and dependency updates

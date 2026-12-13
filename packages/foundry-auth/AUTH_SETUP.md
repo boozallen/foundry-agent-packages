@@ -33,7 +33,19 @@ cd packages/foundry-auth
 docker compose up keycloak -d
 ```
 
-Wait for Keycloak to become healthy (typically 15–30 seconds)
+Wait for Keycloak to become healthy (typically 15–30 seconds), then check it answers. It prints `"master"`, the realm Keycloak starts with:
+
+Linux/WSL:
+
+```bash
+curl -sf http://localhost:8080/realms/master | jq .realm
+```
+
+PowerShell:
+
+```powershell
+curl.exe -sf http://localhost:8080/realms/master | jq .realm
+```
 
 ## Keycloak Admin Access
 
@@ -91,26 +103,41 @@ Create a test user in Keycloak:
 
 ### 1. Set Environment Variables
 
-Create a `.env` file in `packages/foundry-auth/` (you can copy `docs/env.development` and replace `OIDC_CLIENT_SECRET`). On Windows without WSL, set variables via PowerShell (`$env:VAR = "value"`) instead of sourcing a `.env` file. See the [README](README.md#windows-powershell) for the full list.
+Create a `.env` file in `packages/foundry-auth/` (you can copy `docs/env.development` and replace `OIDC_CLIENT_SECRET`). On Windows, PowerShell reads the same `.env` in step 4. See the [README](README.md#windows-powershell) for the full list of variables.
 
 ```bash
 OIDC_ISSUER=http://localhost:8080/realms/foundry
 OIDC_CLIENT_ID=foundry-app
-OIDC_CLIENT_SECRET=<your-client-secret-from-keycloak>
+OIDC_CLIENT_SECRET=your-client-secret-from-keycloak
 OIDC_CALLBACK_URL=http://localhost:8000/auth/callback
 FRONTEND_URL=http://localhost:3000
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
 SESSION_STORE_TYPE=sqlite
 SESSION_STORE_PATH=./data/sessions.db
 SECURE_COOKIES=false
+FOUNDRY_AUTH_ALLOW_HTTP=1
+```
+
+Replace `your-client-secret-from-keycloak` with the client secret from Keycloak (Client Configuration, step 4). `FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY` is required: the session store encrypts the OAuth tokens it keeps with it (AES-256-GCM), and the app refuses to start without it. It is 64 hex characters (32 bytes); generate one with `uv run python -c "import secrets; print(secrets.token_hex(32))"`, and keep it secret. `FOUNDRY_AUTH_ALLOW_HTTP=1` lets the issuer and callback URLs be `http://` for local development; without it, both must be `https://`. Never set it in production. Add a new key to `.env`:
+
+Linux/WSL:
+
+```bash
+echo "FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY=$(uv run python -c 'import secrets; print(secrets.token_hex(32))')" >> .env
+```
+
+PowerShell:
+
+```powershell
+Add-Content .env "FOUNDRY_AUTH_TOKEN_ENCRYPTION_KEY=$(uv run python -c 'import secrets; print(secrets.token_hex(32))')"
 ```
 
 ### 2. Install the Package
 
-From the repo root:
+From the repo root, sync the workspace. It installs `foundry-auth` (editable) with `fastapi` and `httpx`, and `uvicorn` from its `dev` dependency group:
 
 ```bash
-uv pip install -e packages/foundry-auth
+uv sync --all-packages --all-groups
 ```
 
 ### 3. Create a Minimal Python Application (call it main.py)
@@ -148,6 +175,33 @@ source ../../.venv/bin/activate
 set -a && source .env && set +a && uvicorn main:app --reload \
   --port 8000
 ```
+
+PowerShell:
+
+```powershell
+mkdir -Force data
+..\..\.venv\Scripts\activate
+Get-Content .env | ForEach-Object { $name, $value = $_ -split '=', 2; Set-Item "env:$name" $value }
+uvicorn main:app --reload --port 8000
+```
+
+In a second terminal, check the app answers before you sign in. Without a session, both the protected route and `/auth/user` refuse the request:
+
+Linux/WSL:
+
+```bash
+curl -i http://localhost:8000/api/protected
+curl -i http://localhost:8000/auth/user
+```
+
+PowerShell:
+
+```powershell
+curl.exe -i http://localhost:8000/api/protected
+curl.exe -i http://localhost:8000/auth/user
+```
+
+Each prints `HTTP/1.1 401 Unauthorized` and `{"detail":"Not authenticated"}`.
 
 ### 5. Verify the Login Flow
 
@@ -218,12 +272,11 @@ async def websocket_endpoint(websocket: WebSocket, sid: str):
 
 ### Verify WebSocket Auth
 
-1. Install `wscat`:
-   ```bash
-   npm install -g wscat
-   ```
+1. `wscat` runs through `npx` (Node.js), with no global install; `npx --yes` fetches it on first use.
 2. Add the WebSocket endpoint above to the existing `main.py`
-   (do not replace the file — keep the auth routes).
+   (do not replace the file — keep the auth routes): its imports, the
+   `startup` handler and the `/ws` endpoint, not its `app = FastAPI()` and
+   `session_store` lines, which `main.py` already has.
 3. Restart uvicorn:
    ```bash
    set -a && source .env && set +a && \
@@ -235,17 +288,17 @@ async def websocket_endpoint(websocket: WebSocket, sid: str):
    sqlite3 data/sessions.db \
      "SELECT session_id FROM sessions LIMIT 1;"
    ```
-5. Connect with a valid session:
+5. Connect with a valid session and send `hello`:
    ```bash
-   wscat -c "ws://localhost:8000/ws?sid=<your-sid>"
+   npx --yes wscat -c "ws://localhost:8000/ws?sid=<your-sid>" -x hello -w 2
    ```
-6. Type a message and verify you get `Echo: <your message>` back.
+6. Verify you get `Echo: hello` back. (Leave out `-x hello -w 2` to type messages yourself.)
 7. Test rejection with an invalid session:
    ```bash
-   wscat -c "ws://localhost:8000/ws?sid=invalid-session-id"
+   npx --yes wscat -c "ws://localhost:8000/ws?sid=invalid-session-id"
    ```
 8. Expected: connection is rejected with HTTP 403 (the WebSocket
-   handshake is denied before it completes).
+   handshake is denied before it completes): `error: Unexpected server response: 403`.
 
 Environment variables for WebSocket management:
 

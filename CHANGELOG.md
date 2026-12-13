@@ -7,11 +7,32 @@ For per-package detail see each package's own `CHANGELOG.md`:
 - [foundry-agent-config](packages/foundry-agent-config/CHANGELOG.md)
 - [foundry-agent-fastapi](packages/foundry-agent-fastapi/CHANGELOG.md)
 - [foundry-strands-agent](packages/foundry-strands-agent/CHANGELOG.md)
+- [foundry-auth](packages/foundry-auth/CHANGELOG.md)
+- [foundry-aws-utilities](packages/foundry-aws-utilities/CHANGELOG.md)
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Per-package versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [3.0.1] - 2026-12-10
+
+### Changed
+
+- foundry-auth: 0.3.0 to 0.3.1
+
+## [3.0.0] - 2026-12-09
+
+### Changed
+
+- foundry-aws-utilities: 2.2.0 to 3.0.0
+- foundry-strands-agent: 3.2.5 to 3.2.6
+
+## [2.2.0] - 2026-12-07
+
+### Changed
+
+- foundry-strands-agent: 3.2.4 to 3.2.5
 
 ## [2.1.4] - 2026-11-17
 

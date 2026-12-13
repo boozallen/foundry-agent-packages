@@ -4,7 +4,7 @@
 
 Only the latest released version of each package receives security updates.
 
-| Package | Supported |
+| Version of a package | Supported |
 |---------|-----------|
 | Latest release | Yes |
 | Previous releases | No |

@@ -2,11 +2,16 @@
 
 ## Running Tests
 
-### With uv (recommended)
-```bash
-# Install dev dependencies
-uv pip install -e ".[dev]"
+The package's dev tools (`pytest`, `pytest-asyncio`, `respx`, ...) are its `dev`
+dependency group, which the workspace sync installs. From the repo root:
 
+```bash
+uv sync --all-packages --all-groups
+```
+
+Then, from `packages/foundry-auth/`:
+
+```bash
 # Run all tests
 uv run pytest tests/
 
@@ -14,23 +19,12 @@ uv run pytest tests/
 uv run pytest tests/ --cov=src/foundry_auth --cov-report=term-missing
 
 # Run specific test file
-uv run pytest tests/unit/test_config.py
+uv run pytest tests/unit/test_config.py --no-cov
 ```
 
-### With pip
-```bash
-# Install dev dependencies
-pip install -e ".[dev]"
-
-# Run all tests
-pytest tests/
-
-# Run with coverage
-pytest tests/ --cov=src/foundry_auth --cov-report=term-missing
-
-# Run specific test file
-pytest tests/unit/test_config.py
-```
+A single file covers less of the package than the 70% coverage gate
+(`--cov-fail-under=70` in the package's `pyproject.toml`), so its run passes `--no-cov`.
+The workspace venv is uv's and has no `pip`, so use the `uv` commands above.
 
 **Troubleshooting**: If you encounter `AttributeError: 'Package' object has no attribute 'obj'` with pytest-asyncio, ensure you're using pytest-asyncio>=0.24.0 which is compatible with Python 3.13+.
 
@@ -82,12 +76,14 @@ To add tests to CI pipeline, add the following to your workflow:
 
 ```yaml
 - name: Install dependencies
-  run: pip install -e ".[dev]"
+  run: uv sync --all-packages --all-groups
 
 - name: Run tests with coverage
-  run: pytest tests/ --cov=src/foundry_auth --cov-report=term --cov-report=xml
+  working-directory: packages/foundry-auth
+  run: uv run pytest tests/ --cov=src/foundry_auth --cov-report=term --cov-report=xml
 
 - name: Check coverage threshold
+  working-directory: packages/foundry-auth
   run: |
     coverage=$(python -c "import xml.etree.ElementTree as ET; tree = ET.parse('coverage.xml'); print(tree.getroot().attrib['line-rate'])")
     if (( $(echo "$coverage < 0.70" | bc -l) )); then

@@ -98,6 +98,32 @@ class TestSdkPrivateMembers:
         assert "self._handle_tool_execution_error(" in source
 
 
+class TestLockDoesNotCollideWithStrands:
+    """strands-agents 1.66 added an `_reconnect_lock` to MCPClient; this client must not replace it."""
+
+    def test_strands_own_lock_is_left_alone(self):
+        plain = MCPClient(lambda: MagicMock())
+        client = ReconnectingMCPClient(lambda: MagicMock(), server_name="s", destination_host="h")
+
+        if hasattr(plain, "_reconnect_lock"):  # strands-agents 1.66 and later
+            assert type(client._reconnect_lock) is type(plain._reconnect_lock)
+        assert client._foundry_reconnect_lock is not getattr(client, "_reconnect_lock", None)
+
+    def test_stop_while_holding_the_package_lock_does_not_deadlock(self):
+        """_reconnect() holds the package lock and calls stop(), which takes Strands' own lock."""
+        client = ReconnectingMCPClient(lambda: MagicMock(), server_name="s", destination_host="h")
+        done = threading.Event()
+
+        def stop_under_lock() -> None:
+            with client._foundry_reconnect_lock:
+                client.stop(None, None, None)
+            done.set()
+
+        worker = threading.Thread(target=stop_under_lock, daemon=True)
+        worker.start()
+        assert done.wait(timeout=5), "stop() under the package's reconnect lock deadlocked"
+
+
 class TestIsConnectionFailure:
     @pytest.mark.parametrize(
         "exc",
@@ -399,12 +425,12 @@ class TestLoadToolsAfterFailedReconnect:
 class TestLoadToolsCancellation:
     @pytest.mark.asyncio
     async def test_cancelling_load_tools_during_reconnect_does_not_wedge_the_lock(self):
-        """Cancelling load_tools() must not strand _reconnect_lock.
+        """Cancelling load_tools() must not strand _foundry_reconnect_lock.
 
         Expected: once the in-flight reconnect finishes, the lock is available again,
         regardless of whether some earlier load_tools() call was cancelled while waiting
         on it. Currently fails: load_tools() waits out a reconnect on a worker thread
-        (asyncio.to_thread(self._reconnect_lock.acquire)) and releases it on the very next
+        (asyncio.to_thread(self._foundry_reconnect_lock.acquire)) and releases it on the very next
         line. Cancelling that wait does not stop the worker thread - it still acquires the
         lock once the reconnect releases it - but the coroutine already exited via
         CancelledError before reaching that release(), so the lock is held forever.
@@ -422,7 +448,7 @@ class TestLoadToolsCancellation:
         reconnect_thread = threading.Thread(target=client._reconnect)
         reconnect_thread.start()
         assert reconnect_holds_lock.wait(timeout=2)
-        assert client._reconnect_lock.locked()
+        assert client._foundry_reconnect_lock.locked()
 
         load_tools_task = asyncio.create_task(client.load_tools())
         # Give the task's asyncio.to_thread() worker time to start blocking on acquire().
@@ -441,12 +467,12 @@ class TestLoadToolsCancellation:
         await asyncio.sleep(0.3)
 
         # Expected: the lock is available again, not stuck held forever.
-        acquired = client._reconnect_lock.acquire(blocking=False)
+        acquired = client._foundry_reconnect_lock.acquire(blocking=False)
         try:
-            assert acquired, "cancelling load_tools() during a reconnect left _reconnect_lock stuck held"
+            assert acquired, "cancelling load_tools() during a reconnect left _foundry_reconnect_lock stuck held"
         finally:
             if acquired:
-                client._reconnect_lock.release()
+                client._foundry_reconnect_lock.release()
 
 
 class TestConcurrentReconnect:
@@ -498,7 +524,7 @@ class TestConcurrentReconnect:
 
     def test_reconnect_holds_a_thread_lock(self):
         client = _make_client()
-        assert isinstance(client._reconnect_lock, type(threading.Lock()))
+        assert isinstance(client._foundry_reconnect_lock, type(threading.Lock()))
 
 
 class TestLoadToolsDuringReconnect:
@@ -521,7 +547,7 @@ class TestLoadToolsDuringReconnect:
 
         reconnect_thread = threading.Thread(target=client._reconnect)
         reconnect_thread.start()
-        while not client._reconnect_lock.locked():
+        while not client._foundry_reconnect_lock.locked():
             await asyncio.sleep(0.01)
 
         with patch.object(MCPClient, "load_tools", AsyncMock(side_effect=_load_tools)):
@@ -592,7 +618,7 @@ class TestConsumerChangesDoNotBlockDuringReconnect:
         reconnect_thread = threading.Thread(target=client._reconnect)
         reconnect_thread.start()
         assert reconnect_holds_lock.wait(timeout=2)
-        assert client._reconnect_lock.locked()
+        assert client._foundry_reconnect_lock.locked()
         return reconnect_thread, release_reconnect
 
     def test_remove_consumer_does_not_block_while_reconnect_is_in_progress(self):
@@ -665,7 +691,7 @@ class TestConsumerChangesDoNotBlockDuringReconnect:
         assert not reconnect_thread.is_alive()
         assert client._consumers == {"agent-1"}
         assert client._pending_consumer_ops == []
-        assert not client._reconnect_lock.locked()
+        assert not client._foundry_reconnect_lock.locked()
 
     def test_failing_queued_change_does_not_replace_the_reconnect_error(self):
         """A queued change that raises while a failed reconnect drains must not hide its error."""

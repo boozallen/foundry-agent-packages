@@ -3,7 +3,7 @@
 
 [project]
 name = "foundry-agent-packages-workspace"
-version = "2.1.4"
+version = "3.0.1"
 license = "Apache-2.0"
 license-files = ["LICENSE*", "NOTICE*"]
 description = "Monorepo workspace for foundry-agent Python packages"
@@ -47,7 +47,7 @@ constraint-dependencies = [
     "gitpython>=3.2.1",
     "idna>=3.15",
     "mcp>=1.28.1",
-    "mlflow>=3.15.0",
+    "mlflow>=3.18.0",
     # GHSA-mf5v-w3w3-f6cg / CVE-2026-126360: ReDoS in
     # TraceContextTextMapPropagator.extract()'s traceparent parsing, fixed
     # 1.45.2. Mirrors strands-base-agent's resolved versions.

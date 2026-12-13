@@ -20,14 +20,12 @@ what lives here.
 | [`foundry-aws-utilities`](packages/foundry-aws-utilities) | DynamoDB, S3, and Bedrock Knowledge Base MCP servers | _(none)_ |
 | [`foundry-auth`](packages/foundry-auth) | OIDC authentication - authorization-code + PKCE flow, session storage, FastAPI router factory | `foundry-agent-core` |
 
-
 ```
 foundry-agent-core ◄── foundry-agent-fastapi
        ▲          ▲
        │          └──────── foundry-auth
        ├──────────────── foundry-strands-agent
        │                        ▲
-       │                        │
 foundry-agent-config ───────────┘
 
 foundry-aws-utilities (standalone - no dependents here)
